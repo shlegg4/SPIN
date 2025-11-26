@@ -1,0 +1,24 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python Debugger: Demo",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "demo.py",
+            "console": "integratedTerminal",
+            "args": "--img \"/Users/samuellegg/Documents/Documents - Samuel’s MacBook Pro/UNI/SPIN/examples/Test.jpg\" --checkpoint=data/model_checkpoint.pt"
+        },
+        {
+            "name": "Python Debugger: Capture Sequence",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "capture_sequence.py",
+            "console": "integratedTerminal",
+            "args": "--checkpoint=data/model_checkpoint.pt --output_dir=outputs_seq"
+        },
+    ]
+}

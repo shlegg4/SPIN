@@ -2,11 +2,23 @@ import torch
 import numpy as np
 import smplx
 from smplx import SMPL as _SMPL
-from smplx.body_models import ModelOutput
+from smplx.utils import SMPLOutput as ModelOutput
 from smplx.lbs import vertices2joints
 
 import config
 import constants
+
+
+# Compatibility for old code that does "from numpy import bool"
+if not hasattr(np, "bool"):
+    np.bool = np.bool_
+    np.int = np.int32
+    np.float = np.float32
+    np.complex = np.complex64
+    np.object = np.object_
+    np.unicode = np.unicode_
+    np.str = np.str_
+
 
 class SMPL(_SMPL):
     """ Extension of the official SMPL implementation to support more joints """

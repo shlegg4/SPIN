@@ -33,7 +33,14 @@ import json
 
 from models import hmr, SMPL
 from utils.imutils import crop
-from utils.renderer import Renderer
+try:
+    from utils.renderer import Renderer
+    HAS_RENDERER = True
+except Exception as e:
+    print(f"[SPIN] Renderer disabled (pyrender/OpenGL import failed): {e}")
+    Renderer = None
+    HAS_RENDERER = False
+
 import config
 import constants
 
@@ -77,7 +84,8 @@ def process_image(img_file, bbox_file, openpose_file, input_res=224):
     If no bounding box is specified but openpose detections are available, use them to get the bounding box.
     """
     normalize_img = Normalize(mean=constants.IMG_NORM_MEAN, std=constants.IMG_NORM_STD)
-    img = cv2.imread(img_file)[:,:,::-1].copy() # PyTorch does not support negative stride at the moment
+    img = cv2.imread(img_file)
+    img = img[:,:,::-1].copy() # PyTorch does not support negative stride at the moment
     if bbox_file is None and openpose_file is None:
         # Assume that the person is centerered in the image
         height = img.shape[0]
@@ -97,12 +105,12 @@ def process_image(img_file, bbox_file, openpose_file, input_res=224):
 
 if __name__ == '__main__':
     args = parser.parse_args()
-    
+
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
-    
+
     # Load pretrained model
     model = hmr(config.SMPL_MEAN_PARAMS).to(device)
-    checkpoint = torch.load(args.checkpoint)
+    checkpoint = torch.load(args.checkpoint, map_location=device)
     model.load_state_dict(checkpoint['model'], strict=False)
 
     # Load SMPL model
@@ -112,7 +120,13 @@ if __name__ == '__main__':
     model.eval()
 
     # Setup renderer for visualization
-    renderer = Renderer(focal_length=constants.FOCAL_LENGTH, img_res=constants.IMG_RES, faces=smpl.faces)
+    renderer = None
+    if HAS_RENDERER:
+        renderer = Renderer(focal_length=constants.FOCAL_LENGTH,
+                            img_w=constants.IMG_RES,
+                            img_h=constants.IMG_RES,
+                            faces=smpl.faces)
+
 
 
     # Preprocess input image and generate predictions
@@ -121,24 +135,28 @@ if __name__ == '__main__':
         pred_rotmat, pred_betas, pred_camera = model(norm_img.to(device))
         pred_output = smpl(betas=pred_betas, body_pose=pred_rotmat[:,1:], global_orient=pred_rotmat[:,0].unsqueeze(1), pose2rot=False)
         pred_vertices = pred_output.vertices
-        
+
     # Calculate camera parameters for rendering
     camera_translation = torch.stack([pred_camera[:,1], pred_camera[:,2], 2*constants.FOCAL_LENGTH/(constants.IMG_RES * pred_camera[:,0] +1e-9)],dim=-1)
     camera_translation = camera_translation[0].cpu().numpy()
     pred_vertices = pred_vertices[0].cpu().numpy()
     img = img.permute(1,2,0).cpu().numpy()
 
-    
+
     # Render parametric shape
-    img_shape = renderer(pred_vertices, camera_translation, img)
-    
+    img_shape = None
+    if HAS_RENDERER:
+        img_shape = renderer(pred_vertices, camera_translation, img)
+
     # Render side views
     aroundy = cv2.Rodrigues(np.array([0, np.radians(90.), 0]))[0]
     center = pred_vertices.mean(axis=0)
     rot_vertices = np.dot((pred_vertices - center), aroundy) + center
-    
+
     # Render non-parametric shape
-    img_shape_side = renderer(rot_vertices, camera_translation, np.ones_like(img))
+    img_shape_side = None
+    if HAS_RENDERER:
+        img_shape_side = renderer(rot_vertices, camera_translation, np.ones_like(img))
 
     outfile = args.img.split('.')[0] if args.outfile is None else args.outfile
 
